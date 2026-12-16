@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const src = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
 const core = vm.runInNewContext(
-  `${src}\n;({ mod, randInt, shuffle, slotAt, spinUpDistance, liveSlots, markDrawn, buildSlots, settingsError, defaultState, isSaved })`,
+  `${src}\n;({ mod, randInt, shuffle, slotAt, spinUpDistance, liveSlots, markDrawn, buildSlots, settingsError, defaultState, isSaved, parseNames, currentShooter, isOver, upgradeSaved })`,
   { crypto, Uint32Array },
 );
 
@@ -80,6 +80,40 @@ test('저장 형식 확인: 기본값은 통과하고, 앞뒤가 안 맞는 값�
   assert.ok(!isSaved({ ...d, missCount: d.missCount + 1 }));             // 칸 수가 안 맞음
   assert.ok(!isSaved({ ...d, slots: d.slots.map(s => ({ ...s, id: 's1' })) })); // id 중복
   assert.ok(!isSaved({ ...d, soundOn: 'yes' }));
+});
+
+test('참가자 이름: 한 줄에 한 명, 공백 정리, 빈 줄 무시', () => {
+  assert.deepEqual([...core.parseNames('  김가람 \r\n\n이나래\n   \n박다솜')], ['김가람', '이나래', '박다솜']);
+  assert.deepEqual([...core.parseNames('')], []);
+});
+
+test('차례와 종료: 기록 수만큼 차례가 넘어가고, 명단이 끝나거나 칸이 다 빠지면 끝', () => {
+  const { buildSlots, markDrawn, currentShooter, isOver } = core;
+  const s = { slots: buildSlots(['a', 'b'], 1), participants: ['가', '나'], history: [] };
+  assert.equal(currentShooter(s), '가');
+  s.slots = markDrawn(s.slots, 's1'); s.history = [{ name: '가', type: 'prize', label: 'a' }];
+  assert.equal(currentShooter(s), '나');
+  assert.equal(isOver(s), false);
+  s.slots = markDrawn(s.slots, 's3'); s.history.push({ name: '나', type: 'miss', label: '꽝' });
+  assert.equal(currentShooter(s), null);
+  assert.equal(isOver(s), true);                          // 칸은 1개 남았지만 모두 쐈다
+  // 이름 없이 쏘면 칸이 다 빠질 때까지
+  const t = { slots: buildSlots(['a'], 1), participants: [], history: [] };
+  assert.equal(currentShooter(t), null);
+  t.slots = markDrawn(markDrawn(t.slots, 's1'), 's2');
+  assert.equal(isOver(t), true);
+});
+
+test('저장값: 참가자 기능 전에 저장한 값도 이어 쓰고, 잘못된 기록은 거른다', () => {
+  const { defaultState, isSaved, upgradeSaved } = core;
+  const old = JSON.parse(JSON.stringify(defaultState()));
+  delete old.participants; delete old.history;
+  assert.ok(!isSaved(JSON.parse(JSON.stringify(old))));
+  assert.ok(isSaved(upgradeSaved(old)));
+  const d = defaultState();
+  assert.ok(isSaved({ ...d, participants: ['가'], history: [{ name: '가', type: 'prize', label: '에어팟' }, { name: null, type: 'miss', label: '꽝' }] }));
+  assert.ok(!isSaved({ ...d, history: [{ name: 1, type: 'prize', label: 'x' }] }));
+  assert.ok(!isSaved({ ...d, participants: [''] }));
 });
 
 test('섞기는 원소를 잃거나 늘리지 않는다', () => {

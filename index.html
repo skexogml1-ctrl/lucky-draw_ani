@@ -59,6 +59,26 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
 }
 #shoot:active:not(:disabled) { border-bottom-width: 3px; transform: translateY(4px); }
 #msg { margin: 0; min-height: 1.4em; font-size: 1.3rem; font-weight: 700; }
+#turn { margin: 0; font-size: 1.2rem; color: var(--parch-line); }
+#turn b { font-size: 2rem; color: var(--parch); margin-left: .3em; }
+/* 기록: 원판 오른쪽 빈 자리의 양피지 카드 */
+#main { position: relative; }
+#records {
+  position: absolute; right: 1rem; top: 76px; bottom: 9rem; width: min(22vw, 300px);
+  display: flex; flex-direction: column; background: var(--parch); color: var(--ink);
+  border: 3px solid var(--ink); box-shadow: inset 0 0 0 4px var(--parch), inset 0 0 0 6px var(--parch-line);
+  padding: .9rem 1rem;
+}
+#records h2 { margin: 0 0 .4rem; font-size: 1.1rem; text-align: center; }
+#rec-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; scrollbar-color: var(--parch-line) var(--parch); }
+#rec-list li { display: grid; grid-template-columns: 2em 1fr auto; gap: .4rem; align-items: baseline; padding: .3rem 0; border-bottom: 1px solid var(--parch-line); }
+#rec-list .no { color: #8A5A1A; font-variant-numeric: tabular-nums; text-align: right; font-size: .85rem; }
+#rec-list .who { font-weight: 700; overflow-wrap: anywhere; }
+#rec-list .what { font-weight: 700; color: #B86E00; text-align: right; overflow-wrap: anywhere; max-width: 9em; }
+#rec-list li.miss .what { color: #7A6890; font-weight: 400; }
+#rec-list li.empty { display: block; color: #7A6890; border: 0; text-align: center; }
+#res-who { margin: 0 0 .2rem; font-size: 2rem; font-weight: 800; min-height: 0; }
+#res-who:empty { display: none; }
 #left { margin: 0; font-size: .9rem; color: var(--parch-line); }
 #wheel text, #pv text { font-weight: 700; }
 .flash { animation: flash .5s ease-out; }
@@ -81,8 +101,17 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
 }
 
 /* ── 설정 화면 (다크 판타지 금장식) ── */
-#settings { height: 100%; overflow: auto; padding: 2rem; color: var(--s-text); }
-.set-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.6rem; max-width: 72rem; margin: 0 auto; }
+#settings { height: 100%; overflow: auto; padding: 1.5rem; color: var(--s-text); }
+.set-wrap { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.4rem; max-width: 96rem; margin: 0 auto; }
+#people-in {
+  flex: 1; min-height: 12rem; resize: none; font: inherit; font-size: 1rem; line-height: 1.6;
+  color: var(--s-text); background: #16081F; border: 1px solid var(--s-gold-in); border-radius: 0; padding: .5em .7em;
+  scrollbar-color: var(--s-gold-in) var(--s-panel);
+}
+#people-in:focus { border-color: var(--s-title); outline: none; }
+#people-sum { margin: 0; color: var(--s-sub2); font-size: .9rem; min-height: 2.8em; }
+#pv-note { margin: 0 0 .6rem; color: var(--s-sub2); font-size: .9rem; text-align: center; min-height: 1.4em; }
+#people-sum b { font: 700 1.1rem "Batang", "AppleMyungjo", serif; color: var(--s-title); }
 .panel {
   position: relative; background: var(--s-panel); border: 1.5px solid var(--s-gold);
   box-shadow: inset 0 0 0 5px var(--s-panel), inset 0 0 0 6px var(--s-gold-in);
@@ -148,7 +177,12 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
     <g id="archer" aria-hidden="true"></g>
     <g id="fly" aria-hidden="true"></g>
   </svg>
+  <aside id="records" aria-label="기록">
+    <h2>기록</h2>
+    <ol id="rec-list"></ol>
+  </aside>
   <div class="controls">
+    <p id="turn" aria-live="polite" hidden>이번 차례 <b id="turn-name"></b></p>
     <button id="shoot" type="button">활 쏘기</button>
     <p id="msg" aria-live="polite"></p>
     <p id="left"></p>
@@ -157,6 +191,14 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
 
 <section id="settings" hidden aria-label="설정">
   <div class="set-wrap">
+    <div class="panel">
+      <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+      <h2>참가자</h2>
+      <div class="divider"></div>
+      <label class="field" for="people-in">활 쏘는 순서대로, 한 줄에 한 명</label>
+      <textarea id="people-in" spellcheck="false" autocomplete="off"></textarea>
+      <p id="people-sum"></p>
+    </div>
     <div class="panel">
       <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
       <h2>설정</h2>
@@ -179,6 +221,7 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
       <h2>원판</h2>
       <div class="divider"></div>
       <svg id="preview" viewBox="0 0 400 400" role="img" aria-label="원판 미리보기"><g id="pv"></g></svg>
+      <p id="pv-note"></p>
       <div class="set-actions">
         <button id="reshuffle" class="sub" type="button">다시 섞기</button>
         <button id="reset-all" class="sub" type="button">처음부터 다시</button>
@@ -190,6 +233,7 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
 
 <dialog id="result-dlg" aria-labelledby="res-name">
   <canvas id="confetti" aria-hidden="true"></canvas>
+  <p id="res-who"></p>
   <p id="res-kind"></p>
   <p id="res-name"></p>
   <form method="dialog"><button>확인</button></form>
@@ -197,7 +241,7 @@ header { flex: none; height: 64px; position: relative; display: flex; justify-co
 
 <!-- 순수 로직: DOM을 쓰지 않는다. test/core.test.mjs가 이 블록만 꺼내 실행한다. -->
 <script id="core">
-const MIN_SLOTS = 2, MAX_SLOTS = 20;
+const MIN_SLOTS = 2, MAX_SLOTS = 20, MAX_PEOPLE = 200;
 const SAMPLE_PRIZES = ['에어팟', '커피 쿠폰', '문화상품권', '텀블러', '보조배터리'];
 
 const mod = (a, m) => ((a % m) + m) % m;
@@ -263,14 +307,41 @@ function settingsError(prizes, missCount) {
   return '';
 }
 
-function defaultState() {
-  return { eventName: '', soundOn: true, prizes: SAMPLE_PRIZES.slice(), missCount: 3, slots: shuffle(buildSlots(SAMPLE_PRIZES, 3)) };
+// 참가자: 한 줄에 한 명. 앞뒤 공백은 지우고 빈 줄은 버린다.
+function parseNames(text) {
+  return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 }
 
-// localStorage에서 읽은 값이 4.1 형식이고 앞뒤가 맞는지
+// 이번에 쏠 사람. 기록 수가 곧 몇 번째 차례인지다. 이름을 넣지 않았으면 null.
+function currentShooter(s) {
+  return s.participants[s.history.length] ?? null;
+}
+
+// 칸을 다 뽑았거나, 명단의 모든 사람이 쐈으면 끝
+function isOver(s) {
+  return !liveSlots(s.slots).length || (s.participants.length > 0 && s.history.length >= s.participants.length);
+}
+
+function defaultState() {
+  return { eventName: '', soundOn: true, prizes: SAMPLE_PRIZES.slice(), missCount: 3, slots: shuffle(buildSlots(SAMPLE_PRIZES, 3)), participants: [], history: [] };
+}
+
+// 참가자 기능 전에 저장한 값에는 participants, history가 없다. 빈 목록으로 채워 이어 쓴다.
+function upgradeSaved(s) {
+  if (s && typeof s === 'object') {
+    if (!('participants' in s)) s.participants = [];
+    if (!('history' in s)) s.history = [];
+  }
+  return s;
+}
+
+// localStorage에서 읽은 값이 4.1 형식(+ 참가자, 기록)이고 앞뒤가 맞는지
 function isSaved(s) {
   if (!s || typeof s !== 'object') return false;
   if (typeof s.eventName !== 'string' || typeof s.soundOn !== 'boolean') return false;
+  if (!Array.isArray(s.participants) || s.participants.length > MAX_PEOPLE || !s.participants.every(p => typeof p === 'string' && p)) return false;
+  if (!Array.isArray(s.history) || !s.history.every(h => h && (h.name === null || typeof h.name === 'string')
+    && (h.type === 'prize' || h.type === 'miss') && typeof h.label === 'string')) return false;
   if (!Array.isArray(s.prizes) || !s.prizes.every(p => typeof p === 'string')) return false;
   if (settingsError(s.prizes, s.missCount)) return false;
   if (!Array.isArray(s.slots) || s.slots.length !== s.prizes.length + s.missCount) return false;
@@ -321,7 +392,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 // ── 저장 ──
 function loadState() {
   try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    const s = upgradeSaved(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
     if (isSaved(s)) return s;
   } catch { /* 저장소를 못 쓰거나 깨진 값이면 기본값으로 시작 */ }
   return defaultState();
@@ -401,11 +472,38 @@ function renderMain() {
   setRot();
   $('#banner').textContent = st.eventName;
   $('#banner').hidden = !st.eventName;
-  $('#left').textContent = `남은 칸 ${live.length} / ${st.slots.length}`;
-  $('#msg').textContent = live.length ? '' : '모든 추첨이 끝났습니다';
-  $('#shoot').disabled = !live.length || phase !== 'idle';
+  const over = isOver(st);
+  const people = st.participants.length;
+  $('#left').textContent = `남은 칸 ${live.length} / ${st.slots.length}`
+    + (people ? ` · 남은 사람 ${Math.max(0, people - st.history.length)} / ${people}` : '');
+  $('#msg').textContent = over ? '모든 추첨이 끝났습니다' : '';
+  $('#shoot').disabled = over || phase !== 'idle';
+  const who = currentShooter(st);
+  $('#turn').hidden = over || !who;
+  $('#turn-name').textContent = who ?? '';
+  renderRecords();
   $('#open-set').disabled = phase !== 'idle';
   $('#sound').setAttribute('aria-pressed', String(st.soundOn));
+}
+
+// 기록: 최근 결과가 위. 이름을 넣지 않고 쐈으면 몇 번째인지만 보인다.
+function renderRecords() {
+  const list = $('#rec-list');
+  if (!st.history.length) {
+    const li = document.createElement('li');
+    li.className = 'empty'; li.textContent = '아직 없음';
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...st.history.map((h, i) => {
+    const li = document.createElement('li');
+    if (h.type === 'miss') li.className = 'miss';
+    const no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = h.name ?? `${i + 1}번째`;
+    const what = document.createElement('span'); what.className = 'what'; what.textContent = h.type === 'miss' ? '꽝' : h.label;
+    li.append(no, who, what);
+    return li;
+  }).reverse());
 }
 
 function setRot() {
@@ -583,7 +681,7 @@ function drawConfetti(now) {
 // ── 추첨 흐름 ──
 function shoot() {
   const n = liveSlots(st.slots).length;
-  if (phase !== 'idle' || !n || !$('#settings').hidden) return;
+  if (phase !== 'idle' || isOver(st) || !$('#settings').hidden) return;
   // 결과는 쏘는 순간 먼저 정한다. 촉은 칸 각도의 가운데 60% 안에 꽂는다.
   const idx = randInt(n);
   const frac = 0.2 + 0.6 * randInt(1001) / 1000;
@@ -592,7 +690,7 @@ function shoot() {
   const T = PULL + FLIGHT;
   const D = spinUpDistance(rot, idx, frac, n, H);
   // 조준하는 동안 원판이 등가속으로 빨라지며, 명중 순간 정확히 D만큼 돈다.
-  shot = { t0: performance.now(), r0: rot, v0, a: 2 * (D - v0 * T) / (T * T), D, idx, n, released: false };
+  shot = { t0: performance.now(), r0: rot, v0, a: 2 * (D - v0 * T) / (T * T), D, idx, n, released: false, who: currentShooter(st) };
   phase = 'aim';
   $('#shoot').disabled = true;
   $('#open-set').disabled = true;
@@ -626,8 +724,10 @@ function hit(now) {
 function stop(now) {
   phase = 'settle';
   shot.t2 = now;
-  // 결과가 정해진 순간 저장한다. 결과 창이 떠 있을 때 새로고침해도 이 칸은 다시 나오지 않는다.
+  // 결과가 정해진 순간 칸과 기록을 함께 저장한다. 결과 창이 떠 있을 때 새로고침해도 이 칸은 다시 나오지 않고,
+  // 다음 차례로 넘어가 있다.
   st.slots = markDrawn(st.slots, shot.slot.id);
+  st.history = [...st.history, { name: shot.who, type: shot.slot.type, label: shot.slot.label }];
   persist();
   const cell = $(`#spin [data-id="${shot.slot.id}"]`);
   if (cell) {
@@ -640,6 +740,7 @@ function stop(now) {
 function openResult(now) {
   phase = 'result';
   const miss = shot.slot.type === 'miss';
+  $('#res-who').textContent = shot.who ?? '';
   $('#res-kind').textContent = miss ? '' : '당첨';
   $('#res-name').textContent = miss ? '꽝' : shot.slot.label;
   $('#result-dlg').classList.toggle('miss', miss);
@@ -704,12 +805,13 @@ const draftKey = () => JSON.stringify([trimmed(), draft.missCount]);
 function openSettings() {
   if (phase !== 'idle') return;
   // 열 때 새로 섞어 둔다. 미리보기에 보이는 순서가 그대로 저장된다.
-  draft = { eventName: st.eventName, prizes: st.prizes.slice(), missCount: st.missCount, slots: shuffle(st.slots) };
+  draft = { eventName: st.eventName, prizes: st.prizes.slice(), missCount: st.missCount, slots: shuffle(st.slots), history: st.history };
   draft.key = draftKey();
   $('#main').hidden = true;
   $('#settings').hidden = false;
   document.body.classList.add('setting');
   $('#ev-name').value = draft.eventName;
+  $('#people-in').value = st.participants.join('\n');
   renderSettings();
   $('#ev-name').focus();
 }
@@ -748,14 +850,41 @@ function renderSettingsMeta(err = '') {
   $('#total').append(`경품 ${draft.prizes.length} + 꽝 ${draft.missCount} = ${n}칸 `);
   const lim = document.createElement('span'); lim.className = 'lim'; lim.textContent = `/ 최대 ${MAX_SLOTS}칸`;
   $('#total').append(lim);
-  $('#set-err').textContent = err || settingsError(draft.prizes, draft.missCount);
-  $('#save').disabled = !!settingsError(draft.prizes, draft.missCount);
   $('#add-prize').disabled = n >= MAX_SLOTS;
   $('#miss-inc').disabled = n >= MAX_SLOTS;
   $('#miss-dec').disabled = draft.missCount <= 0;
-  $('#reset-all').disabled = !draft.slots.some(s => s.drawn);
+  $('#reset-all').disabled = !draft.slots.some(s => s.drawn) && !draft.history.length;
   const pv = draft.slots.filter(s => !s.drawn);
   drawWheelInto($('#pv'), pv, trimmed(), { x: 200, y: 200 }, 150);
+  // 이미 뽑힌 칸은 미리보기에서 빠지므로, 칸 수가 맞지 않아 보이지 않게 무엇이 빠졌는지 적는다.
+  const gone = draft.slots.filter(s => s.drawn).map(s => s.label);
+  $('#pv-note').textContent = gone.length ? `이미 뽑혀서 빠진 칸 ${gone.length}개: ${gone.join(', ')}` : '';
+  renderPeople(err);
+}
+
+function draftError() {
+  if (parseNames($('#people-in').value).length > MAX_PEOPLE) return `참가자는 최대 ${MAX_PEOPLE}명까지입니다`;
+  return settingsError(draft.prizes, draft.missCount);
+}
+
+// 참가자 수와 칸 수를 비교해 짧게 알려주고, 저장 가능 여부를 갱신한다.
+function renderPeople(err = '') {
+  const names = parseNames($('#people-in').value);
+  // 아직 안 쏜 사람과 아직 안 뽑힌 칸을 비교한다(이미 뽑힌 칸은 다시 나오지 않는다).
+  const live = draft.slots.filter(s => !s.drawn).length, done = draft.history.length;
+  const left = Math.max(0, names.length - done);
+  const sum = $('#people-sum');
+  sum.replaceChildren();
+  if (!names.length) sum.append('이름을 넣지 않으면 차례 없이 쏩니다');
+  else {
+    const b = document.createElement('b'); b.textContent = `${names.length}명`;
+    sum.append(b);
+    if (left > live) sum.append(` · 남은 칸이 ${live}개라 ${left - live}명은 쏘지 못합니다`);
+    else if (left < live) sum.append(` · ${live - left}칸이 남습니다`);
+    if (done) sum.append(document.createElement('br'), done < names.length ? `${done}명 쐈음 · 다음 차례 ${names[done]}` : `${done}명 모두 쐈음`);
+  }
+  $('#set-err').textContent = err || draftError();
+  $('#save').disabled = !!draftError();
 }
 
 // 범위를 벗어나는 변경은 적용하지 않고 이유만 보여준다.
@@ -772,9 +901,12 @@ function tryChange(prizes, missCount) {
 }
 
 function saveSettings() {
-  if (settingsError(draft.prizes, draft.missCount)) return;
+  if (draftError()) return;
   syncDraft();
-  st = { ...st, eventName: $('#ev-name').value.trim(), prizes: trimmed(), missCount: draft.missCount, slots: draft.slots };
+  st = {
+    ...st, eventName: $('#ev-name').value.trim(), prizes: trimmed(), missCount: draft.missCount, slots: draft.slots,
+    participants: parseNames($('#people-in').value), history: draft.history,
+  };
   persist();
   draft = null;
   $('#settings').hidden = true;
@@ -799,9 +931,9 @@ $('#prize-list').addEventListener('input', e => {
   const i = e.target.dataset.i;
   if (i == null) return;
   draft.prizes[i] = e.target.value;
-  $('#set-err').textContent = settingsError(draft.prizes, draft.missCount);
-  $('#save').disabled = !!settingsError(draft.prizes, draft.missCount);
+  renderPeople();
 });
+$('#people-in').addEventListener('input', () => renderPeople());
 // 이름 고치기는 입력이 끝났을 때(초점이 빠질 때) 원판에 반영한다. 글자마다 다시 섞지 않게.
 $('#prize-list').addEventListener('change', e => { if (e.target.dataset.i != null) { syncDraft(); renderSettingsMeta(); } });
 $('#prize-list').addEventListener('click', e => {
@@ -821,9 +953,10 @@ $('#miss-in').addEventListener('change', e => {
 });
 $('#reshuffle').onclick = () => { syncDraft(); draft.slots = shuffle(draft.slots); renderSettingsMeta(); };
 $('#reset-all').onclick = () => {
-  if (!confirm('뽑힌 칸을 모두 원판에 되돌릴까요?')) return;
+  if (!confirm('뽑힌 칸과 기록을 모두 지우고 첫 사람부터 다시 할까요?')) return;
   syncDraft();
   draft.slots = draft.slots.map(s => ({ ...s, drawn: false }));
+  draft.history = [];
   renderSettingsMeta();
 };
 $('#save').onclick = saveSettings;

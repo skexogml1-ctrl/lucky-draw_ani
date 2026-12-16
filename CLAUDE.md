@@ -26,6 +26,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 진행 단계는 `phase`로 관리한다: `idle`(대기 회전) → `aim`(조준과 비행, 회전을 시간 함수로 계산) → `spin`(4차 ease-out 감속, 틱) → `settle`(당첨 칸 강조 0.5초) → `result`(결과 창) → `idle`. 하나의 `requestAnimationFrame` 루프(`frame`)가 단계별 각도, 흔들림, 궁수 자세(`archerPose`), 색종이를 모두 그린다. 각 단계의 각도는 시작 시각 기준 절대 시간으로 계산하므로, 프레임이 빠져도 결과가 어긋나지 않는다. 궁수는 매 프레임 `drawArcher`로 새로 그린다.
 - 뽑힌 칸은 **원판이 멈추는 순간(`stop`)** `markDrawn`하고 저장한다. 결과 창이 떠 있을 때 새로고침해도 그 칸이 되살아나지 않게 하기 위해서다. 결과 창(`<dialog>`)은 `확인`, Enter, Esc 어느 쪽으로 닫아도 `close` 이벤트의 `closeResult` 하나에서 원판을 다시 그린다. 화살은 `#spin`과 함께 지워진다. 결과 창이 열려 있을 때 스페이스는 막는다(연타로 결과를 보기도 전에 닫히지 않게).
 - 설정 화면은 `draft`(고치는 중인 값)를 따로 둔다. 열 때, 경품이나 꽝 수가 바뀔 때(`syncDraft`), `다시 섞기`를 누를 때 섞고, `저장하고 돌아가기`는 미리보기에 보이는 순서를 그대로 `st`에 넣는다. 칸을 다시 펼칠 때(`buildSlots`)는 이미 뽑힌 칸을 종류와 이름이 같은 칸에 넘겨, 추첨 도중 설정을 고쳐도 나간 경품이 되살아나지 않는다. 경품 이름을 고칠 때는 목록 줄을 다시 그리지 않는다(`renderSettingsMeta`). 줄을 다시 그리면 다른 줄의 버튼 클릭이 사라지기 때문이다.
+- **참가자와 기록 (명세 밖 추가 기능)**: 명세 8장은 참가자 이름과 당첨 기록을 이번 범위에서 뺐지만, 사용자 요청으로 넣었다. 명세 문서는 고치지 않았으니 이 기능에 관해서는 이 항목이 기준이다.
+  - `st`에 `participants`(쏘는 순서대로 이름, 최대 200명)와 `history`(`[{name, type, label}]`, 쏜 순서)를 더했다. 예전 저장값은 `upgradeSaved`가 빈 배열을 채워 이어 쓴다.
+  - 이번 차례는 `currentShooter(st)`, 곧 `participants[history.length]`이다. 명단이 비어 있으면 차례 없이 쏘고 기록 이름은 `null`(화면에는 `N번째`)이다.
+  - 종료 조건은 `isOver(st)`: 남은 칸이 0이거나, 명단이 있고 모두 쐈을 때다. 칸이 남아도 사람이 다 쏘면 끝난다.
+  - 기록은 `stop`에서 `markDrawn`과 함께 저장한다. 결과 창에는 쏜 사람 이름(`#res-who`)이 나오고, 추첨 화면 오른쪽 `#records`에 최근 기록부터 보인다.
+  - 설정의 `처음부터 다시`는 뽑힌 칸과 기록을 함께 지운다. 명단만 고치면 기록은 남고, 차례는 기록 수 다음 사람부터 이어진다.
 - 경품 색은 `st.prizes`의 순서로 정한다(`prizeFill`). 설정 목록의 마름모 색과 원판 칸 색이 같아야 하기 때문이다.
 - 소리는 `sfx`(creak, whoosh, thud, tick, fanfare, miss)이고, 모두 `tone`과 `noise` 두 함수로 합성한다. `AudioContext`는 처음 쏠 때(사용자 조작 안에서) 만든다. 색종이는 결과 창 안의 `canvas#confetti`(화면 전체, `position: fixed`)에 그린다. 결과 창이 top layer에 있으므로 창 밖에 두면 배경막에 가려진다.
 - 동작 줄이기(`prefers-reduced-motion`)가 켜져 있으면 색종이, 흔들림, 숨쉬기, 뛰기를 생략한다.
@@ -39,7 +45,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 화살이 날아가거나 원판이 도는 동안, 결과 창이 열려 있는 동안에는 `활 쏘기`를 막는다(연타해도 한 번만 쏜다). 남은 칸이 0이면 `모든 추첨이 끝났습니다`를 표시하고 버튼을 끈다.
 - 칸 수: 경품 + 꽝은 2~20칸, 꽝은 0 이상. 범위를 벗어나는 입력은 막고 짧게 안내한다.
 - 키보드: 스페이스나 Enter로 `활 쏘기`, 결과 창에서는 Enter로 `확인`.
-- 저장: `localStorage` 키 `archery-wheel-v1`. 형식은 명세 4.1(`eventName`, `soundOn`, `prizes`, `missCount`, `slots[{id,type,label,drawn}]`)을 따른다. `prizes`와 `missCount`는 설정 입력값이고, `slots`는 그것을 펼쳐 섞은 원판 순서다.
+- 저장: `localStorage` 키 `archery-wheel-v1`. 형식은 명세 4.1(`eventName`, `soundOn`, `prizes`, `missCount`, `slots[{id,type,label,drawn}]`)에 `participants`, `history`를 더한 것이다. `prizes`와 `missCount`는 설정 입력값이고, `slots`는 그것을 펼쳐 섞은 원판 순서다.
 
 ## 애니메이션과 소리 (명세 5, 6장)
 
