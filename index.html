@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>활 쏘기 경품 추첨</title>
+<style>
+:root {
+  --ink: #2B1A12;
+  --gold: #FFC93C;
+  --parch: #F3E3BC;
+  --parch-line: #C9A86A;
+  /* 설정 화면 */
+  --s-panel: #1A0B26;
+  --s-gold: #C9A24A;
+  --s-gold-in: #6E5426;
+  --s-title: #E6C26A;
+  --s-text: #F3E6C8;
+  --s-sub: #A88B58;
+  --s-sub2: #8C7AA0;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(circle at 50% 45%, #4A1F7A, #2A0F4A 55%, #19072E);
+  color: var(--parch);
+  font: 16px/1.4 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  overflow: hidden;
+}
+body.setting { background: radial-gradient(circle at 50% 45%, #2A0F4A, #16081F 55%, #0B0410); }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--parch); outline-offset: 3px; }
+
+/* ── 추첨 화면 ── */
+#main { height: 100%; display: flex; flex-direction: column; }
+header { flex: none; height: 64px; position: relative; display: flex; justify-content: center; align-items: center; }
+#banner {
+  background: var(--parch); color: var(--ink); border: 3px solid var(--ink);
+  padding: .25rem 2.6rem; font-size: 1.35rem; font-weight: 700; max-width: 60vw;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%);
+  box-shadow: inset 0 0 0 3px var(--parch), inset 0 0 0 5px var(--parch-line);
+}
+.tools { position: absolute; right: 1rem; top: 12px; display: flex; gap: .5rem; }
+.icon {
+  width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+  background: var(--gold); border: 3px solid var(--ink); border-bottom-width: 5px; border-radius: 6px;
+}
+.icon svg { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#sound[aria-pressed="false"] .on, #sound[aria-pressed="true"] .off { display: none; }
+#stage { flex: 1; min-height: 0; display: block; width: 100%; }
+.controls { flex: none; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 0 0 .7rem; }
+#shoot {
+  font-size: 1.6rem; font-weight: 700; color: #3A1A00;
+  background: var(--gold); border: 3px solid var(--ink); border-bottom-width: 7px;
+  border-radius: 6px; padding: .3em 2.4em;
+}
+#shoot:active:not(:disabled) { border-bottom-width: 3px; transform: translateY(4px); }
+#msg { margin: 0; min-height: 1.4em; font-size: 1.3rem; font-weight: 700; }
+#turn { margin: 0; font-size: 1.2rem; color: var(--parch-line); }
+#turn b { font-size: 2rem; color: var(--parch); margin-left: .3em; }
+/* 기록: 원판 오른쪽 빈 자리의 양피지 카드 */
+#main { position: relative; }
+#records {
+  position: absolute; right: 1rem; top: 76px; bottom: 9rem; width: min(22vw, 300px);
+  display: flex; flex-direction: column; background: var(--parch); color: var(--ink);
+  border: 3px solid var(--ink); box-shadow: inset 0 0 0 4px var(--parch), inset 0 0 0 6px var(--parch-line);
+  padding: .9rem 1rem;
+}
+#records h2 { margin: 0 0 .4rem; font-size: 1.1rem; text-align: center; }
+#rec-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; scrollbar-color: var(--parch-line) var(--parch); }
+#rec-list li { display: grid; grid-template-columns: 2em 1fr auto; gap: .4rem; align-items: baseline; padding: .3rem 0; border-bottom: 1px solid var(--parch-line); }
+#rec-list .no { color: #8A5A1A; font-variant-numeric: tabular-nums; text-align: right; font-size: .85rem; }
+#rec-list .who { font-weight: 700; overflow-wrap: anywhere; }
+#rec-list .what { font-weight: 700; color: #B86E00; text-align: right; overflow-wrap: anywhere; max-width: 9em; }
+#rec-list li.miss .what { color: #7A6890; font-weight: 400; }
+#rec-list li.empty { display: block; color: #7A6890; border: 0; text-align: center; }
+#res-who { margin: 0 0 .2rem; font-size: 2rem; font-weight: 800; min-height: 0; }
+#res-who:empty { display: none; }
+#left { margin: 0; font-size: .9rem; color: var(--parch-line); }
+#wheel text, #pv text { font-weight: 700; }
+.flash { animation: flash .5s ease-out; }
+@keyframes flash { 0%, 50%, 100% { opacity: 1; } 25%, 75% { opacity: .2; } }
+
+/* 결과 창: 양피지 카드 */
+#result-dlg {
+  background: var(--parch); color: var(--ink); border: 4px solid var(--ink);
+  outline: 3px solid var(--parch-line); outline-offset: -12px; border-radius: 6px;
+  padding: 2.2rem 3.5rem 1.8rem; text-align: center; min-width: min(90vw, 28rem); max-width: 90vw;
+}
+#result-dlg::backdrop { background: rgba(25, 7, 46, .45); }
+#confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; }
+#res-kind { margin: 0; font-size: 1.4rem; font-weight: 700; color: #B86E00; min-height: 1.4em; }
+#res-name { margin: .2rem 0 1.4rem; font-size: 8vh; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+#result-dlg.miss #res-name { color: #7A6890; }
+#result-dlg button {
+  font-size: 1.3rem; font-weight: 700; color: #3A1A00; background: var(--gold);
+  border: 3px solid var(--ink); border-bottom-width: 6px; border-radius: 6px; padding: .3em 2em;
+}
+
+/* ── 설정 화면 (다크 판타지 금장식) ── */
+#settings { height: 100%; overflow: auto; padding: 1.5rem; color: var(--s-text); }
+.set-wrap { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.4rem; max-width: 96rem; margin: 0 auto; }
+#people-in {
+  flex: 1; min-height: 12rem; resize: none; font: inherit; font-size: 1rem; line-height: 1.6;
+  color: var(--s-text); background: #16081F; border: 1px solid var(--s-gold-in); border-radius: 0; padding: .5em .7em;
+  scrollbar-color: var(--s-gold-in) var(--s-panel);
+}
+#people-in:focus { border-color: var(--s-title); outline: none; }
+#people-sum { margin: 0; color: var(--s-sub2); font-size: .9rem; min-height: 2.8em; }
+#pv-note { margin: 0 0 .6rem; color: var(--s-sub2); font-size: .9rem; text-align: center; min-height: 1.4em; }
+#people-sum b { font: 700 1.1rem "Batang", "AppleMyungjo", serif; color: var(--s-title); }
+.panel {
+  position: relative; background: var(--s-panel); border: 1.5px solid var(--s-gold);
+  box-shadow: inset 0 0 0 5px var(--s-panel), inset 0 0 0 6px var(--s-gold-in);
+  padding: 1.6rem 1.8rem; display: flex; flex-direction: column; gap: .8rem; min-height: 0;
+}
+.c { position: absolute; width: 16px; height: 16px; border: 0 solid var(--s-title); }
+.c.tl { top: -4px; left: -4px; border-top-width: 3px; border-left-width: 3px; }
+.c.tr { top: -4px; right: -4px; border-top-width: 3px; border-right-width: 3px; }
+.c.bl { bottom: -4px; left: -4px; border-bottom-width: 3px; border-left-width: 3px; }
+.c.br { bottom: -4px; right: -4px; border-bottom-width: 3px; border-right-width: 3px; }
+.panel h2 { margin: 0; font: 700 1.6rem/1.2 "Batang", "AppleMyungjo", serif; color: var(--s-title); text-align: center; }
+.divider { position: relative; height: 10px; margin: -.2rem 0 .2rem; }
+.divider::before { content: ""; position: absolute; left: 15%; right: 15%; top: 50%; border-top: 1px solid var(--s-gold); }
+.divider::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+  background: var(--s-title); transform: translate(-50%, -50%) rotate(45deg);
+}
+.panel h3 { margin: .4rem 0 0; font: 700 1.05rem "Batang", "AppleMyungjo", serif; color: var(--s-title); }
+.field { display: flex; flex-direction: column; gap: .3rem; color: var(--s-sub); font-size: .9rem; }
+.panel input {
+  font: inherit; font-size: 1rem; color: var(--s-text); background: #16081F;
+  border: 1px solid var(--s-gold-in); border-radius: 0; padding: .4em .6em; width: 100%;
+}
+.panel input:focus { border-color: var(--s-title); outline: none; }
+#prize-list { list-style: none; margin: 0; padding: 0 .3rem 0 0; overflow: auto; max-height: 38vh; border-top: 1px solid var(--s-gold-in); scrollbar-color: var(--s-gold-in) var(--s-panel); }
+#prize-list li { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--s-gold-in); }
+#prize-list .num { width: 2.4em; text-align: right; font-family: "Batang", "AppleMyungjo", serif; color: var(--s-title); flex: none; }
+#prize-list .dia { width: 10px; height: 10px; transform: rotate(45deg); flex: none; border: 1px solid var(--ink); }
+.sub, .main {
+  border-radius: 0; padding: .4em 1em; font-weight: 700; white-space: nowrap;
+  background: transparent; color: var(--s-title); border: 1.5px solid var(--s-gold);
+}
+.sub:hover:not(:disabled) { background: #2A0F4A; }
+.main { background: var(--s-title); color: var(--s-panel); border-color: var(--s-title); }
+.sq { width: 2.4em; padding: .4em 0; }
+.miss-row { display: flex; align-items: center; gap: .5rem; }
+.miss-row span { margin-right: auto; }
+.miss-row input { width: 5em; text-align: center; }
+#total { margin: .2rem 0 0; font: 700 1.1rem "Batang", "AppleMyungjo", serif; color: var(--s-title); }
+#total .lim { color: var(--s-sub2); font-weight: 400; font-size: .95rem; }
+#set-err { margin: 0; min-height: 1.4em; color: #E2412F; font-weight: 700; }
+#preview { width: 100%; max-height: 52vh; display: block; }
+.set-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: auto; }
+
+@media (max-width: 900px) { .set-wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="main">
+  <header>
+    <div id="banner" hidden></div>
+    <div class="tools">
+      <button id="open-set" class="icon" type="button" aria-label="설정" title="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.3"/></svg>
+      </button>
+      <button id="sound" class="icon" type="button" aria-label="소리" title="소리" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h4l5-4v14l-5-4h-4z"/><g class="on"><path d="M16 9.2a4 4 0 0 1 0 5.6"/><path d="M18.6 6.6a7.6 7.6 0 0 1 0 10.8"/></g><g class="off"><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></g></svg>
+      </button>
+    </div>
+  </header>
+  <svg id="stage" viewBox="0 0 1600 900" role="img" aria-label="경품 원판">
+    <g id="wheel"></g>
+    <g id="archer" aria-hidden="true"></g>
+    <g id="fly" aria-hidden="true"></g>
+  </svg>
+  <aside id="records" aria-label="기록">
+    <h2>기록</h2>
+    <ol id="rec-list"></ol>
+  </aside>
+  <div class="controls">
+    <p id="turn" aria-live="polite" hidden>이번 차례 <b id="turn-name"></b></p>
+    <button id="shoot" type="button">활 쏘기</button>
+    <p id="msg" aria-live="polite"></p>
+    <p id="left"></p>
+  </div>
+</div>
+
+<section id="settings" hidden aria-label="설정">
+  <div class="set-wrap">
+    <div class="panel">
+      <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+      <h2>참가자</h2>
+      <div class="divider"></div>
+      <label class="field" for="people-in">활 쏘는 순서대로, 한 줄에 한 명</label>
+      <textarea id="people-in" spellcheck="false" autocomplete="off"></textarea>
+      <p id="people-sum"></p>
+    </div>
+    <div class="panel">
+      <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+      <h2>설정</h2>
+      <div class="divider"></div>
+      <label class="field">행사 이름<input id="ev-name" maxlength="40" autocomplete="off"></label>
+      <h3>경품</h3>
+      <ol id="prize-list" aria-label="경품 목록"></ol>
+      <div><button id="add-prize" class="sub" type="button">경품 추가</button></div>
+      <div class="miss-row">
+        <span>꽝 칸 수</span>
+        <button id="miss-dec" class="sub sq" type="button" aria-label="꽝 한 칸 줄이기">−</button>
+        <input id="miss-in" type="number" min="0" max="20" inputmode="numeric" aria-label="꽝 칸 수">
+        <button id="miss-inc" class="sub sq" type="button" aria-label="꽝 한 칸 늘리기">+</button>
+      </div>
+      <p id="total"></p>
+      <p id="set-err" role="alert"></p>
+    </div>
+    <div class="panel">
+      <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+      <h2>원판</h2>
+      <div class="divider"></div>
+      <svg id="preview" viewBox="0 0 400 400" role="img" aria-label="원판 미리보기"><g id="pv"></g></svg>
+      <p id="pv-note"></p>
+      <div class="set-actions">
+        <button id="reshuffle" class="sub" type="button">다시 섞기</button>
+        <button id="reset-all" class="sub" type="button">처음부터 다시</button>
+        <button id="save" class="main" type="button">저장하고 돌아가기</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog id="result-dlg" aria-labelledby="res-name">
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <p id="res-who"></p>
+  <p id="res-kind"></p>
+  <p id="res-name"></p>
+  <form method="dialog"><button>확인</button></form>
+</dialog>
+
+<!-- 순수 로직: DOM을 쓰지 않는다. test/core.test.mjs가 이 블록만 꺼내 실행한다. -->
+<script id="core">
+const MIN_SLOTS = 2, MAX_SLOTS = 20, MAX_PEOPLE = 200;
+const SAMPLE_PRIZES = ['에어팟', '커피 쿠폰', '문화상품권', '텀블러', '보조배터리'];
+
+const mod = (a, m) => ((a % m) + m) % m;
+
+function randInt(n) {
+  const lim = 0x100000000 - (0x100000000 % n);
+  const b = new Uint32Array(1);
+  do { crypto.getRandomValues(b); } while (b[0] >= lim);
+  return b[0] % n;
+}
+
+// Fisher–Yates
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// 원판 좌표의 각도(위쪽 0도, 시계 방향)가 몇 번째 칸인지
+function slotAt(local, n) {
+  return Math.min(n - 1, Math.floor(mod(local, 360) / (360 / n)));
+}
+
+// 지금 각도 r0에서 얼마나 더 돌면(360~720도) 화면 각도 H에 idx 칸의 frac 지점이 오는지
+function spinUpDistance(r0, idx, frac, n, H) {
+  return 360 + mod(H - (idx + frac) * 360 / n - r0, 360);
+}
+
+// 원판에 남은 칸. 순서는 그대로 둔다(빠질 때는 다시 섞지 않는다).
+function liveSlots(slots) {
+  return slots.filter(s => !s.drawn);
+}
+
+function markDrawn(slots, id) {
+  return slots.map(s => (s.id === id ? { ...s, drawn: true } : s));
+}
+
+// 입력값으로 칸을 펼친다(섞기 전). 이전 목록에서 이미 뽑힌 칸은 종류와 이름이 같은 칸에 넘겨,
+// 추첨 도중 경품을 고쳐도 나간 경품이 되살아나지 않게 한다.
+function buildSlots(prizes, missCount, old = []) {
+  const drawn = old.filter(s => s.drawn).map(s => s.type + '\n' + s.label);
+  const list = [
+    ...prizes.map(label => ({ type: 'prize', label })),
+    ...Array.from({ length: missCount }, () => ({ type: 'miss', label: '꽝' })),
+  ];
+  return list.map((s, i) => {
+    const k = drawn.indexOf(s.type + '\n' + s.label);
+    if (k >= 0) drawn.splice(k, 1);
+    return { id: 's' + (i + 1), type: s.type, label: s.label, drawn: k >= 0 };
+  });
+}
+
+// 설정값이 범위를 벗어나면 이유를, 괜찮으면 ''를 돌려준다.
+function settingsError(prizes, missCount) {
+  if (!Number.isInteger(missCount) || missCount < 0) return '꽝 칸 수는 0 이상이어야 합니다';
+  const n = prizes.length + missCount;
+  if (n > MAX_SLOTS) return `최대 ${MAX_SLOTS}칸까지입니다`;
+  if (n < MIN_SLOTS) return `최소 ${MIN_SLOTS}칸이 필요합니다`;
+  if (prizes.some(p => !p.trim())) return '경품 이름을 입력하세요';
+  return '';
+}
+
+// 참가자: 한 줄에 한 명. 앞뒤 공백은 지우고 빈 줄은 버린다.
+function parseNames(text) {
+  return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+}
+
+// 이번에 쏠 사람. 기록 수가 곧 몇 번째 차례인지다. 이름을 넣지 않았으면 null.
+function currentShooter(s) {
+  return s.participants[s.history.length] ?? null;
+}
+
+// 칸을 다 뽑았거나, 명단의 모든 사람이 쐈으면 끝
+function isOver(s) {
+  return !liveSlots(s.slots).length || (s.participants.length > 0 && s.history.length >= s.participants.length);
+}
+
+function defaultState() {
+  return { eventName: '', soundOn: true, prizes: SAMPLE_PRIZES.slice(), missCount: 3, slots: shuffle(buildSlots(SAMPLE_PRIZES, 3)), participants: [], history: [] };
+}
+
+// 참가자 기능 전에 저장한 값에는 participants, history가 없다. 빈 목록으로 채워 이어 쓴다.
+function upgradeSaved(s) {
+  if (s && typeof s === 'object') {
+    if (!('participants' in s)) s.participants = [];
+    if (!('history' in s)) s.history = [];
+  }
+  return s;
+}
+
+// localStorage에서 읽은 값이 4.1 형식(+ 참가자, 기록)이고 앞뒤가 맞는지
+function isSaved(s) {
+  if (!s || typeof s !== 'object') return false;
+  if (typeof s.eventName !== 'string' || typeof s.soundOn !== 'boolean') return false;
+  if (!Array.isArray(s.participants) || s.participants.length > MAX_PEOPLE || !s.participants.every(p => typeof p === 'string' && p)) return false;
+  if (!Array.isArray(s.history) || !s.history.every(h => h && (h.name === null || typeof h.name === 'string')
+    && (h.type === 'prize' || h.type === 'miss') && typeof h.label === 'string')) return false;
+  if (!Array.isArray(s.prizes) || !s.prizes.every(p => typeof p === 'string')) return false;
+  if (settingsError(s.prizes, s.missCount)) return false;
+  if (!Array.isArray(s.slots) || s.slots.length !== s.prizes.length + s.missCount) return false;
+  const ids = new Set();
+  for (const x of s.slots) {
+    if (!x || typeof x.id !== 'string' || ids.has(x.id) || typeof x.label !== 'string' || typeof x.drawn !== 'boolean') return false;
+    if (x.type !== 'prize' && x.type !== 'miss') return false;
+    ids.add(x.id);
+  }
+  return s.slots.filter(x => x.type === 'miss').length === s.missCount;
+}
+</script>
+
+<script>
+const SVGNS = 'http://www.w3.org/2000/svg';
+const STORAGE_KEY = 'archery-wheel-v1';
+const INK = '#2B1A12';
+const C = { x: 800, y: 420 };        // 원판 중심
+const R = 320;                       // 칸 반지름
+const B = { x: 250, y: 705 };        // 활을 쥔 손
+const SHOULDER = { x: 206, y: 706 }; // 활 쥔 팔 어깨
+const HIT_R = R * 0.78;              // 화살촉이 꽂히는 반지름
+// 화살은 궁수 쪽에서 원판 중심을 향해 날아가므로, 꽂히는 화면 각도는 늘 같다.
+const H = mod(Math.atan2(B.x - C.x, -(B.y - C.y)) * 180 / Math.PI, 360);
+const P = { x: C.x + HIT_R * Math.sin(H * Math.PI / 180), y: C.y - HIT_R * Math.cos(H * Math.PI / 180) };
+const AIM = Math.atan2(P.y - B.y, P.x - B.x) * 180 / Math.PI;
+const DIR = { x: Math.cos(AIM * Math.PI / 180), y: Math.sin(AIM * Math.PI / 180) };
+const IDLE_SPEED = 45;               // 도/초 (8초에 1바퀴)
+const PULL = 0.6, FLIGHT = 0.4;      // 조준, 발사 시간(초)
+const SETTLE = 0.5;                  // 멈춘 뒤 칸을 강조하는 시간(초)
+const CHEER = 2;                     // 결과 장면(색종이, 궁수 반응) 시간(초)
+const ARROW = 120;                   // 화살 길이
+const PRIZE_FILLS = ['#E2412F', '#2F8FE0', '#2FA84F', '#8A3FD1'];
+
+let st = loadState();
+let rot = 0;
+let phase = 'idle';                  // idle → aim(조준+비행) → spin → settle(강조) → result(결과 창) → idle
+let shot = null;
+let mood = null;                     // 결과 창이 열린 동안 궁수 반응 { kind: 'happy' | 'sad', t0 }
+let shakeAt = -1e9;
+let confetti = null;
+let draft = null;                    // 설정 화면에서 고치는 중인 값
+let last = performance.now();
+
+const $ = s => document.querySelector(s);
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ── 저장 ──
+function loadState() {
+  try {
+    const s = upgradeSaved(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
+    if (isSaved(s)) return s;
+  } catch { /* 저장소를 못 쓰거나 깨진 값이면 기본값으로 시작 */ }
+  return defaultState();
+}
+
+function persist() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch { /* 저장이 안 돼도 추첨은 계속한다 */ }
+}
+
+// ── 그리기 도우미 ──
+function svg(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.append(e);
+  return e;
+}
+function polar(c, deg, r) {
+  const a = deg * Math.PI / 180;
+  return [c.x + r * Math.sin(a), c.y - r * Math.cos(a)];
+}
+// 칸 길이에 맞춰 자른다. 한글은 1em, 그 외는 0.6em으로 어림한다.
+function fitText(s, maxEm) {
+  let w = 0, out = '';
+  for (const ch of s) {
+    w += /[ㄱ-힣]/.test(ch) ? 1 : 0.6;
+    if (w > maxEm) return out.replace(/\s+$/, '') + '…';
+    out += ch;
+  }
+  return out;
+}
+// 경품 색은 경품 목록 순서로 정한다. 설정 화면 목록의 마름모와 원판 칸 색이 같아진다.
+function prizeFill(label, prizes) {
+  return PRIZE_FILLS[Math.max(0, prizes.indexOf(label)) % PRIZE_FILLS.length];
+}
+
+// 원판 하나를 g에 그리고, 돌아갈 칸 그룹을 돌려준다.
+function drawWheelInto(g, live, prizes, c, r, spinId) {
+  g.replaceChildren();
+  const k = r / R;
+  svg('circle', { cx: c.x, cy: c.y + 6 * k, r: r + 36 * k, fill: '#B86E00', stroke: INK, 'stroke-width': 4 * k }, g);
+  svg('circle', { cx: c.x, cy: c.y, r: r + 34 * k, fill: '#FFC93C', stroke: INK, 'stroke-width': 4 * k }, g);
+  svg('circle', { cx: c.x, cy: c.y, r: r + 8 * k, fill: '#F0A81E', stroke: INK, 'stroke-width': 3 * k }, g);
+  for (let i = 0; i < 24; i++) {
+    const [x, y] = polar(c, i * 15 + 7.5, r + 21 * k);
+    svg('circle', { cx: x, cy: y, r: 6 * k, fill: '#FFF6D6', stroke: INK, 'stroke-width': 2 * k }, g);
+  }
+  const spin = svg('g', spinId ? { id: spinId } : {}, g);
+  const n = live.length, seg = 360 / n;
+  const fs = Math.min(34, (2 * Math.PI * R * 0.6 / n) * 0.55) * k;
+  const maxEm = (r - 40 * k - 70 * k) / fs;
+  if (!n) svg('circle', { cx: c.x, cy: c.y, r, fill: '#FFFBF0', stroke: INK, 'stroke-width': 3 * k }, spin);
+  live.forEach((s, i) => {
+    const [x1, y1] = polar(c, i * seg, r), [x2, y2] = polar(c, (i + 1) * seg, r);
+    const miss = s.type === 'miss';
+    const cell = svg('g', { 'data-id': s.id }, spin);
+    svg('title', {}, cell).textContent = s.label;
+    svg('path', {
+      d: n === 1 ? `M${c.x} ${c.y - r}A${r} ${r} 0 1 1 ${c.x - 0.01} ${c.y - r}Z`
+        : `M${c.x} ${c.y}L${x1} ${y1}A${r} ${r} 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2}Z`,
+      fill: miss ? '#FFFBF0' : prizeFill(s.label, prizes), stroke: INK, 'stroke-width': 3 * k,
+    }, cell);
+    const t = svg('text', {
+      x: c.x + r - 40 * k, y: c.y, transform: `rotate(${(i + 0.5) * seg - 90} ${c.x} ${c.y})`,
+      'text-anchor': 'end', 'dominant-baseline': 'central', 'font-size': fs.toFixed(1),
+      fill: miss ? '#7A6890' : '#fff',
+    }, cell);
+    t.textContent = fitText(s.label, maxEm);
+  });
+  svg('circle', { cx: c.x, cy: c.y, r: 32 * k, fill: '#FFC93C', stroke: INK, 'stroke-width': 4 * k }, g);
+  svg('circle', { cx: c.x, cy: c.y, r: 12 * k, fill: '#F0A81E', stroke: INK, 'stroke-width': 3 * k }, g);
+  return spin;
+}
+
+function renderMain() {
+  const live = liveSlots(st.slots);
+  drawWheelInto($('#wheel'), live, st.prizes, C, R, 'spin');
+  setRot();
+  $('#banner').textContent = st.eventName;
+  $('#banner').hidden = !st.eventName;
+  const over = isOver(st);
+  const people = st.participants.length;
+  $('#left').textContent = `남은 칸 ${live.length} / ${st.slots.length}`
+    + (people ? ` · 남은 사람 ${Math.max(0, people - st.history.length)} / ${people}` : '');
+  $('#msg').textContent = over ? '모든 추첨이 끝났습니다' : '';
+  $('#shoot').disabled = over || phase !== 'idle';
+  const who = currentShooter(st);
+  $('#turn').hidden = over || !who;
+  $('#turn-name').textContent = who ?? '';
+  renderRecords();
+  $('#open-set').disabled = phase !== 'idle';
+  $('#sound').setAttribute('aria-pressed', String(st.soundOn));
+}
+
+// 기록: 최근 결과가 위. 이름을 넣지 않고 쐈으면 몇 번째인지만 보인다.
+function renderRecords() {
+  const list = $('#rec-list');
+  if (!st.history.length) {
+    const li = document.createElement('li');
+    li.className = 'empty'; li.textContent = '아직 없음';
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...st.history.map((h, i) => {
+    const li = document.createElement('li');
+    if (h.type === 'miss') li.className = 'miss';
+    const no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = h.name ?? `${i + 1}번째`;
+    const what = document.createElement('span'); what.className = 'what'; what.textContent = h.type === 'miss' ? '꽝' : h.label;
+    li.append(no, who, what);
+    return li;
+  }).reverse());
+}
+
+function setRot() {
+  $('#spin').setAttribute('transform', `rotate(${rot} ${C.x} ${C.y})`);
+}
+
+// 화살: 촉이 (0,0), 오른쪽(+x)을 향한다.
+function makeArrow() {
+  const a = svg('g');
+  svg('line', { x1: -ARROW, y1: 0, x2: -6, y2: 0, stroke: INK, 'stroke-width': 7, 'stroke-linecap': 'round' }, a);
+  svg('line', { x1: -ARROW, y1: 0, x2: -8, y2: 0, stroke: '#EBDDB0', 'stroke-width': 3 }, a);
+  svg('path', { d: 'M0 0L-20 -9L-16 0L-20 9Z', fill: '#FFF6D6', stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, a);
+  svg('path', { d: `M${-ARROW + 22} 0L${-ARROW - 2} -12L${-ARROW + 4} 0L${-ARROW - 2} 12Z`, fill: '#E2412F', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, a);
+  return a;
+}
+
+// ── 궁수 ──
+// o: pull(0~1), nocked(화살을 메겼는지), bow(활 방향 각도), dy(몸 위아래), head(고개 숙임 각도), hand(시위 손 위치, 없으면 시위에)
+function drawArcher(o) {
+  const g = $('#archer');
+  g.replaceChildren();
+  g.setAttribute('transform', `translate(0 ${o.dy.toFixed(2)})`);
+  const st4 = { stroke: INK, 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  // 화살통(등 뒤)
+  svg('path', { d: 'M128 650L150 642L176 740L152 748Z', fill: '#E08A3C', ...st4 }, g);
+  svg('path', { d: 'M134 652L124 628M142 648L140 622M150 645L156 620', stroke: INK, 'stroke-width': 3, fill: 'none' }, g);
+  svg('path', { d: 'M120 626L128 618L132 632ZM136 620L144 614L146 628ZM152 618L162 614L160 628Z', fill: '#E2412F', stroke: INK, 'stroke-width': 2 }, g);
+  // 다리와 신발
+  svg('path', { d: 'M158 800L154 858L176 858L182 800Z', fill: '#3E7A5A', ...st4 }, g);
+  svg('path', { d: 'M194 800L198 858L220 858L216 800Z', fill: '#3E7A5A', ...st4 }, g);
+  svg('path', { d: 'M148 858L180 858L182 872L144 872Z', fill: INK, ...st4 }, g);
+  svg('path', { d: 'M194 858L226 858L230 872L192 872Z', fill: INK, ...st4 }, g);
+  // 옷, 허리띠, 치맛단
+  svg('path', { d: 'M146 802L156 694Q186 682 218 694L232 802Z', fill: '#9C88C4', ...st4 }, g);
+  svg('path', { d: 'M152 752L226 752', stroke: INK, 'stroke-width': 6 }, g);
+  svg('path', { d: 'M144 800L234 800L240 818L138 818Z', fill: '#E08A3C', ...st4 }, g);
+  // 활 쥔 팔과 활
+  const da = (o.bow - AIM) * Math.PI / 180;
+  const bx = SHOULDER.x + (B.x - SHOULDER.x) * Math.cos(da) - (B.y - SHOULDER.y) * Math.sin(da);
+  const by = SHOULDER.y + (B.x - SHOULDER.x) * Math.sin(da) + (B.y - SHOULDER.y) * Math.cos(da);
+  svg('line', { x1: SHOULDER.x, y1: SHOULDER.y, x2: bx, y2: by, ...st4, 'stroke-width': 12, stroke: INK }, g);
+  svg('line', { x1: SHOULDER.x, y1: SHOULDER.y, x2: bx, y2: by, 'stroke-width': 6, stroke: '#9C88C4', 'stroke-linecap': 'round' }, g);
+  const nockX = -14 - 46 * o.pull;
+  const bow = svg('g', { transform: `translate(${bx} ${by}) rotate(${o.bow})` }, g);
+  svg('path', { d: 'M-6 -78Q46 0 -6 78', fill: 'none', stroke: INK, 'stroke-width': 11, 'stroke-linecap': 'round' }, bow);
+  svg('path', { d: 'M-6 -78Q46 0 -6 78', fill: 'none', stroke: '#EBDDB0', 'stroke-width': 5, 'stroke-linecap': 'round' }, bow);
+  svg('polyline', { points: `-6,-78 ${o.hand ? -6 : nockX},0 -6,78`, fill: 'none', stroke: INK, 'stroke-width': 2 }, bow);
+  if (o.nocked) {
+    const a = makeArrow();
+    a.setAttribute('transform', `translate(${nockX + ARROW} 0)`);
+    bow.append(a);
+  }
+  // 시위 당기는 팔
+  const r = AIM * Math.PI / 180;
+  const hand = o.hand ?? { x: bx + Math.cos(r) * nockX, y: by + Math.sin(r) * nockX };
+  svg('line', { x1: 190, y1: 700, x2: hand.x, y2: hand.y, ...st4, 'stroke-width': 12, stroke: INK }, g);
+  svg('line', { x1: 190, y1: 700, x2: hand.x, y2: hand.y, 'stroke-width': 6, stroke: '#9C88C4', 'stroke-linecap': 'round' }, g);
+  svg('circle', { cx: hand.x, cy: hand.y, r: 7, fill: '#F3E3BC', ...st4, 'stroke-width': 3 }, g);
+  // 머리(두건). 고개를 떨굴 때는 목을 축으로 돌린다.
+  const head = svg('g', { transform: `rotate(${o.head} 186 686) translate(0 ${o.head / 5})` }, g);
+  svg('path', { d: 'M150 700Q186 672 222 700L214 712Q186 694 158 712Z', fill: '#4E8A63', ...st4 }, head);
+  svg('circle', { cx: 190, cy: 650, r: 30, fill: '#F3E3BC', ...st4 }, head);
+  svg('circle', { cx: 204, cy: 646, r: 3.5, fill: INK }, head);
+  svg('path', { d: 'M156 668Q146 614 188 606Q216 604 226 630L210 626Q190 620 176 640Q168 660 170 676Z', fill: '#4E8A63', ...st4 }, head);
+  svg('path', { d: 'M162 616Q138 610 126 626Q146 618 160 630Z', fill: '#4E8A63', ...st4 }, head);
+}
+
+function archerPose(now) {
+  const base = { pull: 0, nocked: true, bow: AIM, dy: 0, head: 0, hand: null };
+  const calm = reducedMotion();
+  if (phase === 'idle') return { ...base, dy: calm ? 0 : Math.sin(now / 1000 * Math.PI * 2 / 3) * 3 };
+  if (phase === 'aim') {
+    const t = (now - shot.t0) / 1000;
+    return t < PULL ? { ...base, pull: 1 - Math.pow(1 - t / PULL, 2) } : { ...base, nocked: false };
+  }
+  if (phase === 'result' && mood) {
+    const t = (now - mood.t0) / 1000;
+    if (mood.kind === 'happy') {
+      const hop = calm ? 0 : -Math.abs(Math.sin(t * Math.PI * 2.5)) * 18 * Math.max(0, 1 - t / CHEER);
+      return { ...base, nocked: false, bow: AIM - 75, dy: hop, hand: { x: 168, y: 612 } };
+    }
+    const k = Math.min(1, t / 0.4);
+    return { ...base, nocked: false, bow: AIM + 50 * k, head: 28 * k, hand: { x: 178, y: 700 + 70 * k } };
+  }
+  return { ...base, nocked: false };
+}
+
+// ── 소리 (Web Audio로 직접 합성) ──
+let actx = null, noiseBuf = null;
+function ctx() {
+  if (!st.soundOn) return null;
+  try {
+    actx ??= new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  } catch { return null; }
+}
+function env(a, gain, t, peak, attack, len) {
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+}
+function tone(freq, at, len, { type = 'triangle', vol = 0.2, to = null } = {}) {
+  const a = ctx(); if (!a) return;
+  const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+  env(a, g, t, vol, Math.min(0.02, len / 4), len);
+  o.connect(g).connect(a.destination);
+  o.start(t); o.stop(t + len + 0.05);
+}
+function noise(at, len, { type = 'bandpass', f0 = 800, f1 = 800, vol = 0.2, q = 1 } = {}) {
+  const a = ctx(); if (!a) return;
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = a.currentTime + at, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseBuf;
+  f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t);
+  f.frequency.exponentialRampToValueAtTime(f1, t + len);
+  env(a, g, t, vol, len / 3, len);
+  s.connect(f).connect(g).connect(a.destination);
+  s.start(t); s.stop(t + len + 0.05);
+}
+const sfx = {
+  creak: () => { tone(70, 0, 0.5, { type: 'sawtooth', vol: 0.05, to: 120 }); noise(0, 0.5, { f0: 300, f1: 700, vol: 0.04, q: 8 }); },
+  whoosh: () => noise(0, 0.3, { f0: 500, f1: 2600, vol: 0.35, q: 1.2 }),
+  thud: () => { tone(160, 0, 0.12, { type: 'sine', vol: 0.5, to: 55 }); noise(0, 0.06, { type: 'lowpass', f0: 900, f1: 300, vol: 0.3 }); },
+  tick: () => tone(1500, 0, 0.025, { type: 'square', vol: 0.04 }),
+  fanfare: () => {
+    [523, 659, 784].forEach((f, i) => tone(f, i * 0.13, 0.16, { vol: 0.16 }));
+    [523, 659, 784, 1047].forEach(f => tone(f, 0.42, 0.9, { vol: 0.1 }));
+  },
+  miss: () => { tone(392, 0, 0.28, { vol: 0.18 }); tone(294, 0.3, 0.45, { vol: 0.18 }); },
+};
+
+// ── 색종이 ──
+function startConfetti(now) {
+  if (reducedMotion()) return;
+  const cv = $('#confetti'), dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  const colors = ['#E2412F', '#2F8FE0', '#2FA84F', '#8A3FD1', '#FFC93C', '#FFF6D6'];
+  const pieces = Array.from({ length: 140 }, () => ({
+    x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * 0.4,
+    vx: (Math.random() - 0.5) * 80, vy: 120 + Math.random() * 160,
+    a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 10,
+    w: 8 + Math.random() * 8, h: 5 + Math.random() * 5, c: colors[randInt(colors.length)],
+  }));
+  confetti = { t0: now, last: now, pieces, dpr };
+}
+function drawConfetti(now) {
+  if (!confetti) return;
+  const cv = $('#confetti'), g = cv.getContext('2d'), c = confetti;
+  const dt = Math.min(0.05, (now - c.last) / 1000), t = (now - c.t0) / 1000;
+  c.last = now;
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  g.clearRect(0, 0, innerWidth, innerHeight);
+  if (t > CHEER + 0.4) { confetti = null; return; }
+  g.globalAlpha = Math.min(1, (CHEER + 0.4 - t) / 0.4);
+  for (const p of c.pieces) {
+    p.vy += 220 * dt; p.x += (p.vx + Math.sin(p.a * 2) * 40) * dt; p.y += p.vy * dt; p.a += p.va * dt;
+    g.save();
+    g.translate(p.x, p.y); g.rotate(p.a);
+    g.fillStyle = p.c; g.strokeStyle = INK; g.lineWidth = 1.5;
+    g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.a)) + 1);
+    g.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.a)) + 1);
+    g.restore();
+  }
+}
+
+// ── 추첨 흐름 ──
+function shoot() {
+  const n = liveSlots(st.slots).length;
+  if (phase !== 'idle' || isOver(st) || !$('#settings').hidden) return;
+  // 결과는 쏘는 순간 먼저 정한다. 촉은 칸 각도의 가운데 60% 안에 꽂는다.
+  const idx = randInt(n);
+  const frac = 0.2 + 0.6 * randInt(1001) / 1000;
+  rot = mod(rot, 360);
+  const v0 = IDLE_SPEED;
+  const T = PULL + FLIGHT;
+  const D = spinUpDistance(rot, idx, frac, n, H);
+  // 조준하는 동안 원판이 등가속으로 빨라지며, 명중 순간 정확히 D만큼 돈다.
+  shot = { t0: performance.now(), r0: rot, v0, a: 2 * (D - v0 * T) / (T * T), D, idx, n, released: false, who: currentShooter(st) };
+  phase = 'aim';
+  $('#shoot').disabled = true;
+  $('#open-set').disabled = true;
+  sfx.creak();
+}
+
+function hit(now) {
+  const T = PULL + FLIGHT;
+  rot = shot.r0 + shot.D;
+  setRot();
+  // 화살을 원판 그룹으로 옮긴다. 지금 회전을 되돌리는 변환을 붙여, 이후 원판과 함께 돈다.
+  const a = makeArrow();
+  a.classList.add('arrow');
+  a.setAttribute('transform', `rotate(${-rot} ${C.x} ${C.y}) translate(${P.x} ${P.y}) rotate(${AIM})`);
+  $('#spin').append(a);
+  $('#fly').replaceChildren();
+  // 결과는 실제로 꽂힌 각도에서 읽는다(spinUpDistance가 shot.idx와 같도록 보장).
+  const live = liveSlots(st.slots);
+  shot.slot = live[slotAt(H - rot, live.length)];
+  shot.under = slotAt(H - rot, live.length);
+  const vHit = (shot.v0 + shot.a * T) * 1.3; // 명중 충격으로 조금 빨라진다
+  shot.dur = 3 + randInt(2001) / 1000;        // 3~5초
+  shot.t1 = shot.t0 + T * 1000;
+  shot.rh = rot;
+  shot.dist = vHit * shot.dur / 4;           // ease-out(4차)의 처음 속도가 vHit이 되도록
+  shakeAt = now;
+  phase = 'spin';
+  sfx.thud();
+}
+
+function stop(now) {
+  phase = 'settle';
+  shot.t2 = now;
+  // 결과가 정해진 순간 칸과 기록을 함께 저장한다. 결과 창이 떠 있을 때 새로고침해도 이 칸은 다시 나오지 않고,
+  // 다음 차례로 넘어가 있다.
+  st.slots = markDrawn(st.slots, shot.slot.id);
+  st.history = [...st.history, { name: shot.who, type: shot.slot.type, label: shot.slot.label }];
+  persist();
+  const cell = $(`#spin [data-id="${shot.slot.id}"]`);
+  if (cell) {
+    const glow = svg('path', { d: cell.querySelector('path').getAttribute('d'), fill: '#FFF6D6', 'fill-opacity': 0.35, stroke: '#FFC93C', 'stroke-width': 10, 'stroke-linejoin': 'round', class: 'flash' });
+    cell.after(glow);
+    $('#spin').append($('#spin .arrow')); // 화살이 강조 테두리 위에 오게
+  }
+}
+
+function openResult(now) {
+  phase = 'result';
+  const miss = shot.slot.type === 'miss';
+  $('#res-who').textContent = shot.who ?? '';
+  $('#res-kind').textContent = miss ? '' : '당첨';
+  $('#res-name').textContent = miss ? '꽝' : shot.slot.label;
+  $('#result-dlg').classList.toggle('miss', miss);
+  $('#result-dlg').showModal();
+  mood = { kind: miss ? 'sad' : 'happy', t0: now };
+  if (miss) sfx.miss();
+  else { sfx.fanfare(); startConfetti(now); }
+}
+
+// 확인, Enter, Esc 어느 쪽으로 닫아도 여기서 다음 차례로 넘어간다.
+function closeResult() {
+  shot = null;
+  mood = null;
+  confetti = null;
+  $('#confetti').getContext('2d').clearRect(0, 0, $('#confetti').width, $('#confetti').height);
+  phase = 'idle';
+  renderMain();   // 뽑힌 칸이 빠진 원판을 새로 그린다. 화살도 함께 사라진다.
+  if (!$('#shoot').disabled) $('#shoot').focus();
+}
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (phase === 'idle') rot += IDLE_SPEED * dt;
+  if (phase === 'aim') {
+    const t = (now - shot.t0) / 1000;
+    if (t >= PULL && !shot.released) { shot.released = true; sfx.whoosh(); }
+    if (t >= PULL && t < PULL + FLIGHT) {
+      const k = (t - PULL) / FLIGHT;
+      const from = { x: B.x + DIR.x * (ARROW - 60), y: B.y + DIR.y * (ARROW - 60) };
+      const fly = $('#fly');
+      if (!fly.firstChild) fly.append(makeArrow());
+      fly.firstChild.setAttribute('transform', `translate(${from.x + (P.x - from.x) * k} ${from.y + (P.y - from.y) * k}) rotate(${AIM})`);
+    }
+    if (t < PULL + FLIGHT) rot = shot.r0 + shot.v0 * t + shot.a * t * t / 2;
+    else hit(now);
+  }
+  if (phase === 'spin') {
+    const p = Math.min(1, (now - shot.t1) / 1000 / shot.dur);
+    rot = shot.rh + shot.dist * (1 - Math.pow(1 - p, 4));
+    // 칸 경계가 명중 지점을 지날 때마다 틱. 느려지면 간격도 길어진다.
+    const u = slotAt(H - rot, shot.n);
+    if (u !== shot.under) { shot.under = u; sfx.tick(); }
+    if (p >= 1) stop(now);
+  }
+  if (phase === 'settle' && (now - shot.t2) / 1000 >= SETTLE) openResult(now);
+  // 명중 순간 원판이 짧게 흔들린다.
+  const sk = (now - shakeAt) / 300;
+  const shake = sk < 1 && !reducedMotion() ? (1 - sk) * 9 : 0;
+  $('#wheel').setAttribute('transform', shake ? `translate(${(Math.sin(sk * 40) * shake).toFixed(2)} ${(Math.cos(sk * 33) * shake * 0.6).toFixed(2)})` : '');
+  setRot();
+  drawArcher(archerPose(now));
+  drawConfetti(now);
+  requestAnimationFrame(frame);
+}
+
+// ── 설정 화면 ──
+const ROMAN = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ', 'Ⅺ', 'Ⅻ', 'ⅩⅢ', 'ⅩⅣ', 'ⅩⅤ', 'ⅩⅥ', 'ⅩⅦ', 'ⅩⅧ', 'ⅩⅨ', 'ⅩⅩ'];
+const trimmed = () => draft.prizes.map(p => p.trim());
+const draftKey = () => JSON.stringify([trimmed(), draft.missCount]);
+
+function openSettings() {
+  if (phase !== 'idle') return;
+  // 열 때 새로 섞어 둔다. 미리보기에 보이는 순서가 그대로 저장된다.
+  draft = { eventName: st.eventName, prizes: st.prizes.slice(), missCount: st.missCount, slots: shuffle(st.slots), history: st.history };
+  draft.key = draftKey();
+  $('#main').hidden = true;
+  $('#settings').hidden = false;
+  document.body.classList.add('setting');
+  $('#ev-name').value = draft.eventName;
+  $('#people-in').value = st.participants.join('\n');
+  renderSettings();
+  $('#ev-name').focus();
+}
+
+// 경품이나 꽝 수가 바뀌었으면 칸을 다시 펼쳐 섞는다(이미 뽑힌 칸은 넘겨받는다).
+function syncDraft() {
+  if (draftKey() === draft.key) return;
+  draft.slots = shuffle(buildSlots(trimmed(), draft.missCount, draft.slots));
+  draft.key = draftKey();
+}
+
+function renderSettings(err = '') {
+  $('#prize-list').replaceChildren(...draft.prizes.map((p, i) => {
+    const li = document.createElement('li');
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = ROMAN[i] ?? i + 1;
+    const dia = document.createElement('span'); dia.className = 'dia';
+    const inp = document.createElement('input');
+    inp.value = p; inp.maxLength = 30; inp.dataset.i = i; inp.setAttribute('aria-label', `경품 ${i + 1} 이름`);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'sub'; del.textContent = '삭제'; del.dataset.del = i;
+    li.append(num, dia, inp, del);
+    return li;
+  }));
+  renderSettingsMeta(err);
+}
+
+// 목록 줄은 그대로 두고 나머지만 갱신한다. 이름을 고치는 도중 다른 줄의 버튼 클릭이 사라지지 않게.
+function renderSettingsMeta(err = '') {
+  const names = trimmed();
+  document.querySelectorAll('#prize-list .dia').forEach((d, i) => {
+    d.style.background = PRIZE_FILLS[Math.max(0, names.indexOf(names[i])) % PRIZE_FILLS.length];
+  });
+  $('#miss-in').value = draft.missCount;
+  const n = draft.prizes.length + draft.missCount;
+  $('#total').innerHTML = '';
+  $('#total').append(`경품 ${draft.prizes.length} + 꽝 ${draft.missCount} = ${n}칸 `);
+  const lim = document.createElement('span'); lim.className = 'lim'; lim.textContent = `/ 최대 ${MAX_SLOTS}칸`;
+  $('#total').append(lim);
+  $('#add-prize').disabled = n >= MAX_SLOTS;
+  $('#miss-inc').disabled = n >= MAX_SLOTS;
+  $('#miss-dec').disabled = draft.missCount <= 0;
+  $('#reset-all').disabled = !draft.slots.some(s => s.drawn) && !draft.history.length;
+  const pv = draft.slots.filter(s => !s.drawn);
+  drawWheelInto($('#pv'), pv, trimmed(), { x: 200, y: 200 }, 150);
+  // 이미 뽑힌 칸은 미리보기에서 빠지므로, 칸 수가 맞지 않아 보이지 않게 무엇이 빠졌는지 적는다.
+  const gone = draft.slots.filter(s => s.drawn).map(s => s.label);
+  $('#pv-note').textContent = gone.length ? `이미 뽑혀서 빠진 칸 ${gone.length}개: ${gone.join(', ')}` : '';
+  renderPeople(err);
+}
+
+function draftError() {
+  if (parseNames($('#people-in').value).length > MAX_PEOPLE) return `참가자는 최대 ${MAX_PEOPLE}명까지입니다`;
+  return settingsError(draft.prizes, draft.missCount);
+}
+
+// 참가자 수와 칸 수를 비교해 짧게 알려주고, 저장 가능 여부를 갱신한다.
+function renderPeople(err = '') {
+  const names = parseNames($('#people-in').value);
+  // 아직 안 쏜 사람과 아직 안 뽑힌 칸을 비교한다(이미 뽑힌 칸은 다시 나오지 않는다).
+  const live = draft.slots.filter(s => !s.drawn).length, done = draft.history.length;
+  const left = Math.max(0, names.length - done);
+  const sum = $('#people-sum');
+  sum.replaceChildren();
+  if (!names.length) sum.append('이름을 넣지 않으면 차례 없이 쏩니다');
+  else {
+    const b = document.createElement('b'); b.textContent = `${names.length}명`;
+    sum.append(b);
+    if (left > live) sum.append(` · 남은 칸이 ${live}개라 ${left - live}명은 쏘지 못합니다`);
+    else if (left < live) sum.append(` · ${live - left}칸이 남습니다`);
+    if (done) sum.append(document.createElement('br'), done < names.length ? `${done}명 쐈음 · 다음 차례 ${names[done]}` : `${done}명 모두 쐈음`);
+  }
+  $('#set-err').textContent = err || draftError();
+  $('#save').disabled = !!draftError();
+}
+
+// 범위를 벗어나는 변경은 적용하지 않고 이유만 보여준다.
+function tryChange(prizes, missCount) {
+  const n = prizes.length + missCount;
+  let err = '';
+  if (missCount < 0) err = '꽝 칸 수는 0 이상이어야 합니다';
+  else if (n > MAX_SLOTS) err = `최대 ${MAX_SLOTS}칸까지입니다`;
+  else if (n < MIN_SLOTS) err = `최소 ${MIN_SLOTS}칸이 필요합니다`;
+  const rows = !err && prizes !== draft.prizes;
+  if (!err) { draft.prizes = prizes; draft.missCount = missCount; syncDraft(); }
+  rows ? renderSettings(err) : renderSettingsMeta(err);
+  return !err;
+}
+
+function saveSettings() {
+  if (draftError()) return;
+  syncDraft();
+  st = {
+    ...st, eventName: $('#ev-name').value.trim(), prizes: trimmed(), missCount: draft.missCount, slots: draft.slots,
+    participants: parseNames($('#people-in').value), history: draft.history,
+  };
+  persist();
+  draft = null;
+  $('#settings').hidden = true;
+  $('#main').hidden = false;
+  document.body.classList.remove('setting');
+  rot = 0;
+  renderMain();
+  $('#shoot').disabled ? $('#open-set').focus() : $('#shoot').focus();
+}
+
+// ── 이벤트 연결 ──
+$('#shoot').onclick = shoot;
+$('#open-set').onclick = openSettings;
+$('#sound').onclick = () => {
+  st.soundOn = !st.soundOn;
+  persist();
+  $('#sound').setAttribute('aria-pressed', String(st.soundOn));
+};
+$('#result-dlg').addEventListener('close', closeResult);
+
+$('#prize-list').addEventListener('input', e => {
+  const i = e.target.dataset.i;
+  if (i == null) return;
+  draft.prizes[i] = e.target.value;
+  renderPeople();
+});
+$('#people-in').addEventListener('input', () => renderPeople());
+// 이름 고치기는 입력이 끝났을 때(초점이 빠질 때) 원판에 반영한다. 글자마다 다시 섞지 않게.
+$('#prize-list').addEventListener('change', e => { if (e.target.dataset.i != null) { syncDraft(); renderSettingsMeta(); } });
+$('#prize-list').addEventListener('click', e => {
+  const i = e.target.dataset.del;
+  if (i == null) return;
+  tryChange(draft.prizes.filter((_, k) => k !== +i), draft.missCount);
+});
+$('#add-prize').onclick = () => {
+  if (tryChange([...draft.prizes, ''], draft.missCount)) $('#prize-list li:last-child input').focus();
+};
+$('#miss-dec').onclick = () => tryChange(draft.prizes, draft.missCount - 1);
+$('#miss-inc').onclick = () => tryChange(draft.prizes, draft.missCount + 1);
+$('#miss-in').addEventListener('change', e => {
+  const v = Number(e.target.value);
+  if (!Number.isInteger(v)) { renderSettings('꽝 칸 수는 숫자로 입력하세요'); return; }
+  tryChange(draft.prizes, v);
+});
+$('#reshuffle').onclick = () => { syncDraft(); draft.slots = shuffle(draft.slots); renderSettingsMeta(); };
+$('#reset-all').onclick = () => {
+  if (!confirm('뽑힌 칸과 기록을 모두 지우고 첫 사람부터 다시 할까요?')) return;
+  syncDraft();
+  draft.slots = draft.slots.map(s => ({ ...s, drawn: false }));
+  draft.history = [];
+  renderSettingsMeta();
+};
+$('#save').onclick = saveSettings;
+
+document.addEventListener('keydown', e => {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  if (!$('#settings').hidden) return; // 설정 화면에서는 입력란이 키를 쓴다
+  const dlg = $('#result-dlg');
+  if (dlg.open) {
+    // 결과 창에서는 Enter만 확인이다. 스페이스 연타로 결과를 보기도 전에 닫히지 않게 막고,
+    // 이 Enter로 바로 다시 쏘지 않게 여기서 끝낸다.
+    e.preventDefault();
+    if (e.key === 'Enter' && !e.repeat) dlg.close();
+    return;
+  }
+  if (e.repeat) return;
+  // 설정·소리 버튼에 초점이 있으면 그 버튼의 동작을 따른다.
+  if (e.target.closest?.('.tools')) return;
+  e.preventDefault(); // 활 쏘기 버튼에 초점이 있을 때 클릭이 한 번 더 일어나지 않게
+  shoot();
+});
+
+renderMain();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
